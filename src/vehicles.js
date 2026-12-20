@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { SURF, SURF_PHYS, WATER_LEVEL } from './world/terrain.js';
 import { SHARED } from './world/environment.js';
 import { makeHuman } from './characters.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { pbr, tex } from './textures.js';
 import { clamp, lerp, rand, angleDiff } from './util.js';
 
 export const VEHICLE_TYPES = {
@@ -23,7 +25,8 @@ const G = 9.81;
 const tmpV = new THREE.Vector3();
 
 function paintMat(color) {
-  return new THREE.MeshPhysicalMaterial({ color, metalness: 0.6, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08 });
+  // metalik boya: pul (flake) normal haritası + şeffaf vernik katmanı
+  return new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.38, normalMap: tex('paint').normalMap, normalScale: new THREE.Vector2(0.12, 0.12), clearcoat: 1, clearcoatRoughness: 0.04 });
 }
 
 function buildModel(type, color) {
@@ -36,7 +39,12 @@ function buildModel(type, color) {
   const chrome = new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 1, roughness: 0.15 });
   const L = T.len, W = T.wid, Hh = T.hgt;
   const base = T.wheelR * 0.9;
-  const add = (geo, m, x, y, z) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; body.add(mesh); return mesh; };
+  const add = (geo, m, x, y, z) => {
+    if (geo.type === 'BoxGeometry' && (m === paint || m === glass || m === dark)) {
+      const p = geo.parameters, mn = Math.min(p.width, p.height, p.depth);
+      if (mn > 0.04) geo = new RoundedBoxGeometry(p.width, p.height, p.depth, 4, Math.min(0.14, mn * 0.3));
+    }
+    const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; body.add(mesh); return mesh; };
   if (type === 'sports' || type === 'race') {
     add(new THREE.BoxGeometry(W, Hh * 0.45, L), paint, 0, base + Hh * 0.22, 0);
     const nose = add(new THREE.BoxGeometry(W * 0.95, Hh * 0.2, L * 0.3), paint, 0, base + Hh * 0.5, -L * 0.33); nose.rotation.x = 0.12;
@@ -94,14 +102,17 @@ function buildModel(type, color) {
   }
   // tekerlekler
   const wheels = [];
-  const tire = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.9 });
-  const rim = new THREE.MeshStandardMaterial({ color: type === 'sports' || type === 'race' ? 0x222222 : 0xbbbbbb, metalness: 0.9, roughness: 0.25 });
-  const wGeo = new THREE.CylinderGeometry(T.wheelR, T.wheelR, type === 'offroad' || type === 'pickup' ? 0.38 : 0.28, 16); wGeo.rotateZ(Math.PI / 2);
-  const rGeo = new THREE.CylinderGeometry(T.wheelR * 0.6, T.wheelR * 0.6, 0.3, 8); rGeo.rotateZ(Math.PI / 2);
+  const tire = pbr('tread', 0x222222, { repeat: [10, 1], normalScale: type === 'offroad' || type === 'pickup' ? 1.6 : 0.8, roughness: 0.95 });
+  const rim = pbr('metal', type === 'sports' || type === 'race' ? 0x2a2a2a : 0xcfd2d6, { metalness: 1, roughness: 0.3 });
+  const tw = type === 'offroad' || type === 'pickup' ? 0.38 : 0.28;
+  const wGeo = new THREE.CylinderGeometry(T.wheelR, T.wheelR, tw, 40, 1); wGeo.rotateZ(Math.PI / 2);
+  const swGeo = new THREE.TorusGeometry(T.wheelR * 0.86, T.wheelR * 0.14, 10, 40); swGeo.rotateY(Math.PI / 2);
+  const rGeo = new THREE.CylinderGeometry(T.wheelR * 0.6, T.wheelR * 0.6, 0.3, 28); rGeo.rotateZ(Math.PI / 2);
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const pivot = new THREE.Group(); pivot.position.set(sx * T.track / 2, T.wheelR, sz * T.wb / 2); g.add(pivot);
     const spin = new THREE.Group(); pivot.add(spin);
     const w = new THREE.Mesh(wGeo, tire); w.castShadow = true; spin.add(w);
+    for (const o of [-1, 1]) { const sw = new THREE.Mesh(swGeo, tire); sw.position.x = o * tw * 0.42; spin.add(sw); }
     const rm = new THREE.Mesh(rGeo, rim); rm.position.x = sx * 0.05; spin.add(rm);
     // jant kolları (dönüşü görünür kılmak için)
     for (let k = 0; k < 3; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.32, T.wheelR * 1.1, 0.06), rim); sp.rotation.x = k * Math.PI / 3; sp.position.x = sx * 0.06; spin.add(sp); }

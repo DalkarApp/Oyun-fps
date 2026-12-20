@@ -2,6 +2,8 @@
 // İsabet anlık ışın (hitscan) ile hesaplanır; geri tepme, mesafeyle hasar düşüşü, kafa vuruşu çarpanı,
 // şarjör/doldurma, namlu alevi, isabet efektleri.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { pbr } from './textures.js';
 import { clamp, rand } from './util.js';
 
 export const WEAPONS = {
@@ -21,11 +23,15 @@ export const AMMO = {
 
 function gunModel(id) {
   const g = new THREE.Group();
-  const metal = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: 0.85, roughness: 0.35 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6b3f1f, roughness: 0.6 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe0ac69, roughness: 0.7 });
-  const sleeve = new THREE.MeshStandardMaterial({ color: 0x3b4a2f, roughness: 0.9 });
-  const add = (geo, m, x, y, z) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); g.add(mesh); return mesh; };
+  const metal = pbr('metal', 0x2c2c2e, { metalness: 0.9, roughness: 0.45, repeat: [2, 2] });
+  const wood = pbr('wood', 0x8a5530, { repeat: [1, 2], roughness: 0.8 });
+  const skin = pbr('skin', 0xd9a07c, { physical: true, repeat: [3, 3], sheen: 0.3, sheenColor: new THREE.Color(0xff9e80), roughness: 0.6 });
+  const sleeve = pbr('fabric', 0x3b4a2f, { repeat: [4, 4] });
+  const add = (geo, m, x, y, z) => {
+    if (geo.type === 'BoxGeometry') { const p = geo.parameters, mn = Math.min(p.width, p.height, p.depth); geo = new RoundedBoxGeometry(p.width, p.height, p.depth, 3, mn * 0.25); }
+    else if (geo.type === 'CylinderGeometry' && geo.parameters.radialSegments < 20) { const p = geo.parameters; geo = new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, 24, 1, p.openEnded); }
+    const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); g.add(mesh); return mesh;
+  };
   // eller/kollar
   const hand = add(new THREE.BoxGeometry(0.09, 0.1, 0.12), skin, 0, -0.06, 0.05);
   const arm = add(new THREE.BoxGeometry(0.08, 0.08, 0.22), sleeve, 0.02, -0.08, 0.16);

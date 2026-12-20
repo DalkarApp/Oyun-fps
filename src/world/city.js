@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CITY, CITY_ROADS_X, CITY_ROADS_Z, ROAD_W, SIDEWALK, TRACK, LAKE } from './terrain.js';
 import { SHARED } from './environment.js';
 import { mulberry32 } from '../util.js';
+import { worldPbr, tex as ptex } from '../textures.js';
 
 const H = CITY.h; // şehir zemin yüksekliği
 const WALL_T = 0.3;
@@ -15,7 +16,13 @@ export function updateCityNight() {
   for (const m of nightMats) m.emissiveIntensity = m.userData.base * n;
 }
 
-function stdMat(color, opts = {}) { return new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...opts }); }
+// PBR malzeme: dünya koordinatlı döşenmiş doku (sıva, tuğla, ahşap, beton, metal)
+function stdMat(color, opts = {}) {
+  const { kind: k, tile, ...rest } = opts;
+  const kind = k || ((rest.metalness || 0) > 0.3 ? 'metal' : 'plaster');
+  return worldPbr(kind, color, tile || (kind === 'metal' ? 1 : kind === 'brick' ? 2.4 : 2), { roughness: 0.85, ...rest });
+}
+const BRICKS = [0xb5543c, 0xa0522d, 0xc27c5a, 0x9c6b54, 0xd9c3a5];
 
 function signTexture(text, bg = '#1e3a5f', fg = '#ffffff', w = 512, h = 128) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -81,7 +88,7 @@ export class City {
   _roadsAndSidewalks() {
     // yol şeritleri (kesikli çizgiler) ve kaldırım bordürleri
     const lineMat = stdMat(0xf5f5f5, { roughness: 0.6 });
-    const curbMat = stdMat(0x8a8a88);
+    const curbMat = stdMat(0x9a9a98, { kind: 'concrete' });
     const lineGeo = new THREE.BoxGeometry(3, 0.02, 0.2);
     const lines = [];
     const len = CITY.x1 - CITY.x0, lenZ = CITY.z1 - CITY.z0;
@@ -129,7 +136,7 @@ export class City {
 
   // Duvarları, kapı boşluğu, zemin, çatı ve çarpışmaları olan bina
   room(x0, z0, x1, z1, h, door = 's', opts = {}) {
-    const wallMat = opts.wallMat || stdMat(opts.color ?? 0xd8cfc0);
+    const wallMat = opts.wallMat || (opts.color === undefined && this.rnd() < 0.45 ? stdMat(BRICKS[Math.floor(this.rnd() * BRICKS.length)], { kind: 'brick' }) : stdMat(opts.color ?? 0xd8cfc0));
     const inMat = opts.inMat || stdMat(opts.inColor ?? 0xefe8dc);
     const g = new THREE.Group(); this.group.add(g);
     const y0 = H + 0.05;
@@ -157,7 +164,7 @@ export class City {
         const pivot = new THREE.Group();
         const dx = horiz ? (ax + bx) / 2 - doorW / 2 : ax, dz = horiz ? az : (az + bz) / 2 - doorW / 2;
         pivot.position.set(dx, y0, dz);
-        const leaf = new THREE.Mesh(new THREE.BoxGeometry(horiz ? doorW : 0.08, doorH, horiz ? 0.08 : doorW), stdMat(opts.doorColor ?? 0x6b4423, { roughness: 0.6 }));
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(horiz ? doorW : 0.08, doorH, horiz ? 0.08 : doorW), stdMat(opts.doorColor ?? 0x6b4423, { roughness: 0.6, kind: 'wood', tile: 1.5 }));
         leaf.position.set(horiz ? doorW / 2 : 0, doorH / 2, horiz ? 0 : doorW / 2); leaf.castShadow = true;
         const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), stdMat(0xd4af37, { metalness: 0.9, roughness: 0.3 }));
         knob.position.set(horiz ? doorW - 0.2 : 0.08, 1.0, horiz ? 0.08 : doorW - 0.2); leaf.add(knob);
@@ -170,9 +177,9 @@ export class City {
     addWall(x0, z0, x0, z1, door === 'w');
     addWall(x1, z0, x1, z1, door === 'e');
     // zemin ve çatı
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.1, z1 - z0), opts.floorMat || stdMat(opts.floorColor ?? 0x9c7b5b, { roughness: 0.7 }));
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.1, z1 - z0), opts.floorMat || stdMat(opts.floorColor ?? 0x9c7b5b, { roughness: 0.7, kind: opts.floorColor && opts.floorColor > 0xb00000 ? 'tiles' : 'wood', tile: 3 }));
     floor.position.set(cx, y0, cz); floor.receiveShadow = true; g.add(floor);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 0.6, 0.3, z1 - z0 + 0.6), stdMat(opts.roofColor ?? 0x7a4a3a));
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 0.6, 0.3, z1 - z0 + 0.6), stdMat(opts.roofColor ?? 0x7a4a3a, { kind: 'concrete', tile: 3 }));
     roof.position.set(cx, y0 + h + 0.15, cz); roof.receiveShadow = true; roof.castShadow = false; g.add(roof);
     // iç tavan (içeriden görünür)
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), inMat); ceil.rotation.x = Math.PI / 2; ceil.position.set(cx, y0 + h - 0.01, cz); g.add(ceil);
@@ -421,9 +428,10 @@ export class City {
     const tex = windowTexture(Math.floor(this.rnd() * 9999), floors, cols);
     const lit = windowTexture(Math.floor(this.rnd() * 9999), floors, cols, true);
     const colors = [0xd7ccc8, 0xcfd8dc, 0xffe0b2, 0xf5f5f5, 0xbcaaa4, 0xc5cae9, 0xb2dfdb];
-    const m = new THREE.MeshStandardMaterial({ color: colors[Math.floor(this.rnd() * colors.length)], map: tex, emissive: 0xffffff, emissiveMap: lit, emissiveIntensity: 0, roughness: 0.8 });
+    const nm = ptex('plaster').normalMap.clone(); nm.repeat.set(cols * 1.5, floors * 1.5);
+    const m = new THREE.MeshStandardMaterial({ color: colors[Math.floor(this.rnd() * colors.length)], map: tex, roughnessMap: tex, normalMap: nm, emissive: 0xffffff, emissiveMap: lit, emissiveIntensity: 0, roughness: 1 });
     m.userData.base = 1.0; nightMats.push(m);
-    const top = stdMat(0x616161);
+    const top = stdMat(0x616161, { kind: 'concrete', tile: 3 });
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h, z1 - z0), [m, m, top, top, m, m]);
     mesh.position.set((x0 + x1) / 2, H + h / 2, (z0 + z1) / 2);
     mesh.castShadow = true; mesh.receiveShadow = true;

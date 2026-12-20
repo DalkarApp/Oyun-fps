@@ -1,6 +1,7 @@
 // Bitki örtüsü: oyuncunun etrafında rüzgârla dalgalanan çim, rüzgârda sallanan ağaçlar (yaprak titreşimi,
 // mevsime göre renk ve yaprak dökümü), çam ağaçları ve kayalar.
 import * as THREE from 'three';
+import { pbr, tex } from '../textures.js';
 import { SHARED } from './environment.js';
 import { HALF, MAP, SURF } from './terrain.js';
 import { mulberry32 } from '../util.js';
@@ -164,9 +165,9 @@ export function buildTrees(terrain, collision, extra = []) {
   const trunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 5, 7); trunkGeo.translate(0, 2.5, 0);
   trunkGeo.setAttribute('aBlob', new THREE.BufferAttribute(new Float32Array(trunkGeo.attributes.position.count).fill(0.5), 1));
   const leafGeo = mergeLeafBlobs();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 1 });
+  const trunkMat = pbr('bark', 0x6a4c38, { repeat: [2, 3], roughness: 1 });
   treeWindPatch(trunkMat, false, false);
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, flatShading: true, normalMap: tex('fur').normalMap, normalScale: new THREE.Vector2(1.5, 1.5) });
   treeWindPatch(leafMat, true, false);
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, decid.length);
   const leaves = new THREE.InstancedMesh(leafGeo, leafMat, decid.length);
@@ -180,9 +181,9 @@ export function buildTrees(terrain, collision, extra = []) {
   const pTrunkGeo = new THREE.CylinderGeometry(0.15, 0.3, 4, 6); pTrunkGeo.translate(0, 2, 0);
   pTrunkGeo.setAttribute('aBlob', new THREE.BufferAttribute(new Float32Array(pTrunkGeo.attributes.position.count).fill(0.5), 1));
   const pineGeo = mergePineCones();
-  const pTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3222, roughness: 1 });
+  const pTrunkMat = pbr('bark', 0x5a3c2a, { repeat: [2, 3], roughness: 1 });
   treeWindPatch(pTrunkMat, false, true);
-  const pineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+  const pineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, flatShading: true, normalMap: tex('fur').normalMap, normalScale: new THREE.Vector2(1.5, 1.5) });
   treeWindPatch(pineMat, true, true);
   const pTrunks = new THREE.InstancedMesh(pTrunkGeo, pTrunkMat, pines.length);
   const pLeaves = new THREE.InstancedMesh(pineGeo, pineMat, pines.length);
@@ -263,19 +264,21 @@ function mergePineCones() {
 export function mergeGeos(geos) {
   let total = 0;
   for (const g of geos) total += g.attributes.position.count;
-  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), blob = new Float32Array(total);
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), blob = new Float32Array(total), uvs = new Float32Array(total * 2);
   let o = 0;
   for (const g of geos) {
     if (!g.attributes.normal) g.computeVertexNormals();
     pos.set(g.attributes.position.array, o * 3);
     nor.set(g.attributes.normal.array, o * 3);
     blob.fill(g.userData.blob ?? 0.5, o, o + g.attributes.position.count);
+    if (g.attributes.uv) uvs.set(g.attributes.uv.array, o * 2);
     o += g.attributes.position.count;
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   out.setAttribute('aBlob', new THREE.BufferAttribute(blob, 1));
+  out.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   return out;
 }
 

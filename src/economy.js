@@ -309,7 +309,13 @@ export class Economy {
       { label: 'Personel işe al', price: 1500, info: 'müşteri artar, saatlik 45 ₺ maaş', disabled: b.staff >= 4, buy: () => { if (this.pay(1500, 'İşe alım')) { b.staff++; g.spawnBusinessStaff(id); this.manageBusiness(id); } } },
       { label: 'Personel çıkar', price: 0, disabled: b.staff <= 0, info: '', buy: () => { b.staff--; this.manageBusiness(id); } },
       { label: '🧑‍🍳 Kasada çalış (müşteriye servis yap)', price: 0, info: 'doğru siparişi ver, bahşiş kazan', disabled: b.stock <= 0, buy: () => this.serveMinigame(id, 0) },
-      { label: 'İşletmenin adını değiştir', price: 0, info: '', buy: () => { const n = prompt('Yeni isim:', b.name); if (n) { b.name = n.slice(0, 20); g.updateOwnership(); } this.manageBusiness(id); } },
+      { label: 'İşletmenin adını değiştir', price: 0, info: '', buy: () => {
+        const esc = b.name.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+        ui.dialog({ title: 'İşletmenin adı', text: `<input id="bizName" maxlength="20" value="${esc}" style="width:100%;font-size:16px;padding:8px">`, options: [
+          { label: 'Kaydet', action: () => { const n = document.getElementById('bizName').value.trim(); if (n) { b.name = n.slice(0, 20); g.updateOwnership(); } this.manageBusiness(id); return false; } },
+          { label: 'Vazgeç', action: () => { this.manageBusiness(id); return false; } }] });
+        setTimeout(() => document.getElementById('bizName')?.focus(), 50);
+      } },
     ]);
   }
 

@@ -2,6 +2,7 @@
 // arazi ağı ve çim/ağaç gölgelendiricileri için yükseklik dokusu.
 import * as THREE from 'three';
 import { makeNoise2D, smoothstep, clamp, lerp } from '../util.js';
+import { tex } from '../textures.js';
 
 export const MAP = 1600;            // metre, -800..800
 export const HALF = MAP / 2;
@@ -206,21 +207,66 @@ export class Terrain {
     geo.computeVertexNormals();
     this.colors = new Float32Array(pos.count * 3);
     geo.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
+    const sw = new Float32Array(pos.count * 4);
+    for (let k = 0; k < pos.count; k++) {
+      const s = this.surfaceAt(pos.getX(k), pos.getZ(k));
+      sw[k * 4 + (s === SURF.ASPHALT ? 0 : s === SURF.CONCRETE ? 1 : s === SURF.ROCK ? 2 : 3)] = 1;
+    }
+    geo.setAttribute('aSurfW', new THREE.BufferAttribute(sw, 4));
     this.geo = geo;
     this.recolor();
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.0 });
-    // Küçük ölçekli doku ayrıntısı (gürültü) gölgelendiriciye eklenir
+    // PBR ayrıntı: toprak/çim, kaya, asfalt ve beton için normal haritası, albedo ayrıntısı ve pürüzlülük;
+    // yağmurda zemin ıslanır (daha parlak ve koyu, gökyüzünü yansıtır)
+    this.wet = { value: 0 };
+    const U = { tGround: { value: tex('ground').detail }, tRock: { value: tex('rock').detail }, tAsph: { value: tex('asphalt').detail }, tConc: { value: tex('concrete').detail }, uWet: this.wet };
     mat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
-        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWN; attribute vec4 aSurfW; varying vec4 vSurfW;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); vSurfW = aSurfW;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vWPos;
+varying vec3 vWPos; varying vec3 vWN; varying vec4 vSurfW;
+uniform sampler2D tGround, tRock, tAsph, tConc; uniform float uWet;
 float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }`)
+  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
+vec4 gDet; float gRough;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-  float dn = vnoise(vWPos.xz*0.8)*0.5 + vnoise(vWPos.xz*3.1)*0.35 + vnoise(vWPos.xz*11.0)*0.15;
-  diffuseColor.rgb *= 0.82 + dn*0.36;`);
+  {
+    vec3 N = normalize(vWN);
+    float slope = 1.0 - N.y;
+    vec4 w = vSurfW;                      // x: asfalt, y: beton, z: kaya, w: diğer (toprak/çim/çamur/kum)
+    float rockW = clamp(w.z + smoothstep(0.25, 0.45, slope) * w.w, 0.0, 1.0);
+    float other = max(w.w - smoothstep(0.25, 0.45, slope) * w.w, 0.0);
+    // iki ölçekte örnekleme: yakında ince ayrıntı, uzakta tekrar hissini kıran büyük ölçek
+    vec4 g = mix(texture2D(tGround, vWPos.xz / 3.0), texture2D(tGround, vWPos.xz / 23.0), 0.35);
+    vec2 ruv = abs(N.x) > abs(N.z) ? vWPos.zy : vWPos.xy;
+    vec4 r = mix(texture2D(tRock, mix(vWPos.xz, ruv, smoothstep(0.3, 0.7, slope)) / 6.0), texture2D(tRock, vWPos.xz / 31.0), 0.3);
+    vec4 a = texture2D(tAsph, vWPos.xz / 4.0);
+    vec4 c = texture2D(tConc, vWPos.xz / 2.5);
+    float tot = w.x + w.y + rockW + other + 1e-4;
+    gDet = (a * w.x + c * w.y + r * rockW + g * other) / tot;
+    float lum = gDet.a / (( 0.22 * w.x + 0.8 * w.y + 0.6 * rockW + 0.8 * other) / tot);
+    float dn = vnoise(vWPos.xz*0.08)*0.6 + vnoise(vWPos.xz*0.6)*0.4;
+    diffuseColor.rgb *= clamp(lum, 0.45, 1.6) * (0.86 + dn*0.28);
+    gRough = (0.9 * w.x + 0.88 * w.y + 0.78 * rockW + 0.96 * other) / tot;
+    // ıslaklık: düz yüzeylerde su birikintisi
+    float puddle = smoothstep(0.55, 0.75, vnoise(vWPos.xz*0.25)) * (1.0 - smoothstep(0.02, 0.1, slope));
+    float wet = uWet * (0.55 + puddle * 0.45);
+    diffuseColor.rgb *= 1.0 - wet * 0.35;
+    gRough = mix(gRough, 0.08, wet * (0.6 + puddle * 0.4));
+  }`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = gRough;')
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+  {
+    vec3 tn = gDet.xyz * 2.0 - 1.0;
+    tn.xy *= 1.0 - uWet * 0.5;
+    vec3 N = normalize(vWN);
+    vec3 T = normalize(vec3(1.0, 0.0, 0.0) - N * N.x);
+    vec3 Bv = normalize(vec3(0.0, 0.0, 1.0) - N * N.z);
+    vec3 nW = normalize(T * tn.x + Bv * tn.y + N * max(tn.z, 0.2));
+    normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
+  }`);
     };
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;

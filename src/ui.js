@@ -293,7 +293,7 @@ export class UI {
       <label>Saat <input id="sTime" type="range" min="0" max="23.9" step="0.1" value="${g.env.time}"></label>
       <div class="opts"><button id="sSave">Kaydet</button><button id="sClose">Kapat</button><button id="sReset">Yeni oyun (kaydı sil)</button></div></div>`);
     $('sQ').value = g.quality; $('sSeason').value = g.env.season; $('sWeather').value = g.env.weather;
-    $('sSens').oninput = (e) => { g.sens = +e.target.value; localStorage.setItem('sens', g.sens); };
+    $('sSens').oninput = (e) => { g.sens = +e.target.value; try { localStorage.setItem('sens', g.sens); } catch { /* yok */ } };
     $('sVol').oninput = (e) => g.audio.setVolume(+e.target.value);
     $('sQ').onchange = (e) => g.setQuality(+e.target.value);
     $('sSeason').onchange = (e) => g.env.setSeason(e.target.value);
@@ -301,7 +301,7 @@ export class UI {
     $('sTime').oninput = (e) => { g.env.time = +e.target.value; };
     $('sSave').onclick = () => g.economy.save();
     $('sClose').onclick = () => this.closeModal();
-    $('sReset').onclick = () => { if (confirm('Kayıt silinsin ve oyun baştan başlasın mı?')) { localStorage.removeItem('acikdunya_kayit_v1'); location.reload(); } };
+    $('sReset').onclick = () => this.dialog({ title: 'Kaydı sil', text: 'Kayıt silinsin ve oyun baştan başlasın mı?', options: [{ label: 'Evet, sil', action: () => { try { localStorage.removeItem('acikdunya_kayit_v1'); } catch { /* yok */ } location.reload(); return true; } }, { label: 'Vazgeç', action: () => true }] });
   }
   death(cause, bill) {
     this._openModal(`<div class="win"><h2 style="color:#e53935">Bayıldın</h2><p>Sebep: ${cause}. Ambulans seni hastaneye götürdü.</p><p>Hastane faturası: ${fmtMoney(bill)}</p><div class="opts"><button id="dOk">Devam et</button></div></div>`);
@@ -317,7 +317,7 @@ export class UI {
   }
   handleKey(code) {
     // diyaloglarda sayı tuşları
-    if (this.modal === 'modal' && this._dialogOpts && /^Digit[1-9]$/.test(code)) {
+    if (this.modal === 'modal' && this._dialogOpts && /^Digit[1-9]$/.test(code) && document.activeElement?.tagName !== 'INPUT') {
       const i = +code.slice(5) - 1; const b = $('modal').querySelector(`button[data-i="${i}"]`); if (b) b.click();
     }
   }

@@ -14,6 +14,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const server = http.createServer(async (req, res) => {
   try {
     let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (path === '/api/ping') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('acikdunya-ok'); return; }
     if (path === '/') path = '/index.html';
     const file = normalize(join(ROOT, path));
     if (!file.startsWith(ROOT) || file.includes('node_modules') || file.includes(`${ROOT}/.git`)) { res.writeHead(403); res.end(); return; }

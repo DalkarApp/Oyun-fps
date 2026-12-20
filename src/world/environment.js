@@ -237,7 +237,7 @@ export class Environment {
       if (this.envRT) this.envRT.dispose();
       this.envRT = this.pmrem.fromScene(this.envScene, 0, 1, 6000);
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = lerp(0.15, 0.6, day) * lerp(1, 0.6, overcast);
+      this.scene.environmentIntensity = lerp(0.02, 0.16, day) * lerp(1, 0.7, overcast);
     }
     // Ay ışığı: gece güneş yerine soluk mavi ay
     if (this.sunDir.y < 0.05) {

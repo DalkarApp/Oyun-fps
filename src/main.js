@@ -19,6 +19,19 @@ import { Race } from './race.js';
 import { Multiplayer } from './multiplayer.js';
 import { greeting, SMALLTALK, WEATHER_TALK, REACTIONS } from './dialogue.js';
 import { clamp, lerp, rand, pick, fmtMoney } from './util.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// localStorage bazı gömülü sayfalarda kapalı olabilir: hata vermeden çalış
+export const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* yok say */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* yok say */ } },
+};
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,12 +49,12 @@ class Game {
     this.baseFov = 75;
     this.camera = new THREE.PerspectiveCamera(this.baseFov, innerWidth / innerHeight, 0.08, 5000);
     this.scene.add(this.camera);
-    this.quality = +(localStorage.getItem('quality') ?? 1);
-    this.sens = +(localStorage.getItem('sens') ?? 1.6);
+    this.quality = +(store.get('quality') ?? 1);
+    this.sens = +(store.get('sens') ?? 1.6);
     this.time = 0;
     this.vehicles = [];
     this.stats = { hunted: 0, huntedByKind: {}, earnedHunting: 0, earnedBusiness: 0, earnedRealEstate: 0, quests: 0, bestLap: 0, kills: 0 };
-    this.playerName = localStorage.getItem('playerName') || 'Oyuncu';
+    this.playerName = store.get('playerName') || 'Oyuncu';
     this.keys = {}; this.pressed = {};
     this.mouse = { dx: 0, dy: 0, left: false, right: false, leftPressed: false };
     this.camMode = 0; this.camYawOff = 0; this.camPitchOff = 0.25;
@@ -107,7 +120,8 @@ class Game {
   }
 
   setQuality(q) {
-    this.quality = q; localStorage.setItem('quality', q);
+    this.quality = q; store.set('quality', q);
+    this.setupPost(q);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, [0.75, 1, 1.5][q]));
     const s = [1024, 2048, 4096][q];
     const sh = this.env.sun.shadow;
@@ -116,16 +130,51 @@ class Game {
     this.grass.geometry.instanceCount = [0, 0.6, 1][q] * this.grass.geometry.attributes.aOff.count;
     this.camera.far = [1500, 3000, 5000][q]; this.camera.updateProjectionMatrix();
   }
+  // Son işleme: ortam perdelemesi (GTAO), parlama (bloom), kenar yumuşatma (SMAA), ton eşleme
+  setupPost(q) {
+    if (this.composer) { this.composer.dispose(); this.composer = null; }
+    if (q === 0) return;
+    try {
+      const w = innerWidth, h = innerHeight;
+      const c = new EffectComposer(this.renderer);
+      c.addPass(new RenderPass(this.scene, this.camera));
+      if (q >= 2) {
+        const ao = new GTAOPass(this.scene, this.camera, w, h);
+        ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.5, scale: 1.0, samples: 12 });
+        ao.blendIntensity = 0.85;
+        c.addPass(ao);
+      }
+      // ton eşleme önce: parlama (bloom) yalnızca ekranda gerçekten parlak kalan yerlere uygulanır
+      c.addPass(new OutputPass());
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.18, 0.4, 0.88);
+      c.addPass(this.bloom);
+      c.addPass(new SMAAPass());
+      c.setPixelRatio(this.renderer.getPixelRatio());
+      c.setSize(w, h);
+      this.composer = c;
+    } catch (e) { console.warn('Son işleme kapatıldı:', e); this.composer = null; }
+  }
   onResize() {
     this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
     this.renderer.setSize(innerWidth, innerHeight);
+    if (this.composer) this.composer.setSize(innerWidth, innerHeight);
   }
 
   // ---------------- Giriş ----------------
-  lockPointer() { if (!this.ui.open && this.started) { const c = $('game'); c.requestPointerLock?.(); } }
+  lockPointer() {
+    if (this.ui.open || !this.started || this.freeLook) return;
+    const c = $('game');
+    try { const r = c.requestPointerLock?.(); if (r && r.catch) r.catch(() => this.enableFreeLook()); else if (!c.requestPointerLock) this.enableFreeLook(); } catch { this.enableFreeLook(); }
+  }
+  // Fare kilidi verilmeyen gömülü sayfalarda: fare hareketiyle serbest bakış
+  enableFreeLook() {
+    if (this.freeLook) return;
+    this.freeLook = true; $('paused').style.display = 'none'; $('game').style.cursor = 'none';
+    this.ui.toast('Fare kilidi bu sayfada kullanılamıyor: bakmak için fareyi oynatman yeterli.', 6);
+  }
   _input() {
     addEventListener('keydown', (e) => {
-      if (this.ui.modal === 'chat') return;
+      if (this.ui.modal === 'chat' || document.activeElement?.tagName === 'INPUT') return;
       if (!this.keys[e.code]) this.pressed[e.code] = true;
       this.keys[e.code] = true;
       if (e.code === 'Escape' && this.ui.open) { if (this.ui.modal === 'map') this.ui.toggleMap(); else this.ui.closeModal(); }
@@ -133,9 +182,10 @@ class Game {
       if (['Tab', 'Space', 'F1'].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => { this.keys[e.code] = false; });
-    addEventListener('mousemove', (e) => { if (document.pointerLockElement) { this.mouse.dx += e.movementX; this.mouse.dy += e.movementY; } });
+    addEventListener('mousemove', (e) => { if (document.pointerLockElement || (this.freeLook && this.started && !this.ui.open)) { this.mouse.dx += e.movementX; this.mouse.dy += e.movementY; } });
     addEventListener('mousedown', (e) => {
-      if (!document.pointerLockElement) { if (this.started && !this.ui.open && e.target.id === 'game') this.lockPointer(); return; }
+      if (!document.pointerLockElement && !this.freeLook) { if (this.started && !this.ui.open && e.target.id === 'game') this.lockPointer(); return; }
+      if (this.freeLook && (this.ui.open || e.target.id !== 'game')) return;
       if (e.button === 0) { this.mouse.left = true; this.mouse.leftPressed = true; }
       if (e.button === 2) this.mouse.right = true;
     });
@@ -143,8 +193,9 @@ class Game {
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => { if (this.player?.vehicle) this.camDist = clamp((this.camDist || 8) + Math.sign(e.deltaY), 4, 18); });
     document.addEventListener('pointerlockchange', () => {
-      $('paused').style.display = !document.pointerLockElement && this.started && !this.ui.open ? 'flex' : 'none';
+      $('paused').style.display = !document.pointerLockElement && this.started && !this.ui.open && !this.freeLook ? 'flex' : 'none';
     });
+    document.addEventListener('pointerlockerror', () => this.enableFreeLook());
   }
   justPressed(code) { return !!this.pressed[code]; }
 
@@ -517,7 +568,7 @@ class Game {
       timer.update();
       const dt = Math.min(Math.max(timer.getDelta(), 0), 0.05);
       this.update(dt);
-      this.renderer.render(this.scene, this.camera);
+      if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
       frames++;
       const now = performance.now();
       if (now - fpsStart > 1000) { this.fps = Math.round(frames * 1000 / (now - fpsStart)); $('fps').textContent = `${this.fps} FPS`; frames = 0; fpsStart = now; }
@@ -528,7 +579,7 @@ class Game {
   update(dt) {
     this.time += dt;
     const p = this.player, k = this.keys;
-    const playing = this.started && !this.ui.open && (!!document.pointerLockElement || this.forcePlay);
+    const playing = this.started && !this.ui.open && (!!document.pointerLockElement || this.forcePlay || this.freeLook);
     // fare
     if (playing) {
       const s = this.sens * 0.0012 * (this.camera.fov / this.baseFov);
@@ -596,6 +647,7 @@ class Game {
     this.env.indoor = !!this.indoor;
     SHARED.uPlayerPos.value.copy(p.vehicle ? p.vehicle.pos : p.pos);
     this.env.update(dt, cp);
+    this.terrain.wet.value += (this.env.rainAmt * (this.env.season === 'kis' ? 0.4 : 1) - this.terrain.wet.value) * Math.min(1, dt * 0.04);
     this.city.update(dt, p.vehicle ? p.vehicle.pos : p.pos);
     this.leaves.update(dt, cp, this.env.season, this.terrain.isNature(cp.x, cp.z));
     this.particles.update(dt);
@@ -657,17 +709,21 @@ window.game = game; // hata ayıklama için
   $('loading').style.display = 'none';
   $('menu').style.display = 'flex';
   $('nameInput').value = game.playerName;
-  const hasSave = !!localStorage.getItem('acikdunya_kayit_v1');
+  // çok oyunculu sunucu yoksa (ör. tek sayfalık sürüm) seçeneği gizle
+  fetch('api/ping').then((r) => r.text()).then((t) => { if (t !== 'acikdunya-ok') throw 0; }).catch(() => {
+    $('mpCheck').checked = false; $('mpRow').innerHTML = '<small>Tek oyunculu sürüm. Çok oyunculu için oyunu kendi bilgisayarında <b>npm start</b> ile çalıştır.</small>';
+  });
+  const hasSave = !!store.get('acikdunya_kayit_v1');
   $('btnContinue').style.display = hasSave ? 'block' : 'none';
   const begin = (cont) => {
     game.playerName = ($('nameInput').value.trim() || 'Oyuncu').slice(0, 20);
-    localStorage.setItem('playerName', game.playerName);
+    store.set('playerName', game.playerName);
     game.audio.init();
     for (const v of game.vehicles) if (!v.engine && (v.owner || v.ai)) v.engine = game.audio.createEngine(v.type);
     $('menu').style.display = 'none';
     $('hud').style.display = 'block';
     game.started = true;
-    if (cont) game.continueSave(); else { localStorage.removeItem('acikdunya_kayit_v1'); game.startNew(); }
+    if (cont) game.continueSave(); else { store.del('acikdunya_kayit_v1'); game.startNew(); }
     if ($('mpCheck').checked) game.mp.connect();
     game.lockPointer();
   };

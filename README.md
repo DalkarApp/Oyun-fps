@@ -63,11 +63,17 @@ Sonra tarayıcıda **http://localhost:8080** adresini aç. Çok oyunculu mod iç
   - Emlakçıdan arsa alıp inşaat yapabilir, binayı satabilirsin.
 - **Yarış pisti:** 3 tur yarışılır, 3 yapay zekâ rakip vardır, para ödülü verilir.
 - **Kayıt:** oyun tarayıcıya (localStorage) kaydedilir.
+- **Grafik (PBR):** Tüm yüzeyler fiziksel tabanlı işleme (PBR) kullanır. Kodda üretilen albedo, normal ve pürüzlülük (roughness) kaplamaları vardır: asfalt, beton, tuğla, sıva, ahşap, fayans, kiremit, kabuk, kaya, metal, kumaş, deri, kürk.
+  - Karakterler yüksek poligonlu, iskeletli (19 kemik) modellerdir: göz (iris, göz bebeği), burun, kulak, dudak, parmaklar, rüzgârda oynayan tel tel saç. Cilt ışığı yumuşak yansıtır (sheen).
+  - Hayvanlar pürüzsüz gövdeli ve kürk kaplamalıdır.
+  - Gerçekçi ışık: gökyüzünden üretilen ortam yansıması (PMREM), ACES ton eşleme, yumuşak gölgeler, bloom, SMAA kenar yumuşatma. "Yüksek" grafik ayarında ortam örtüsü (GTAO) da açılır.
+  - Yağmurda yollar ıslanır, parlar ve su birikintileri oluşur. Araç boyasında metalik pul ve vernik (clearcoat) vardır.
 - **Ses:** tüm sesler Web Audio ile kodda üretilir: motor, silah, siren, hayvan, rüzgâr, yağmur, şehir.
 
 ## Sınırlamalar
 
-- Grafikler düşük poligonlu ve prosedüreldir, gerçekçi (AAA) modeller yoktur.
+- Modeller ve kaplamalar kodla üretilir (dışarıdan model/fotoğraf kaplama yoktur). Bu yüzden görünüm gerçekçi ama fotogerçekçi AAA düzeyinde değildir.
+- "Yüksek" grafik ayarı güçlü bir ekran kartı ister. Yavaş bilgisayarda ayarlardan (O) "Düşük" ya da "Orta" seç.
 - Masaüstü ve klavye/fare içindir. Dokunmatik ve gamepad desteği yoktur.
 - Çok oyunculu mod basit bir aktarma sunucusudur. Oyuncular birbirini görür, sohbet eder ve birbirine ateş edebilir. Dünya (NPC, araç trafiği, ekonomi) ise her oyuncuda ayrı çalışır.
 
@@ -76,6 +82,8 @@ Sonra tarayıcıda **http://localhost:8080** adresini aç. Çok oyunculu mod iç
 - `index.html`, `style.css`: arayüz
 - `src/main.js`: oyun döngüsü ve sistemlerin bağlantısı
 - `src/world/`: arazi, gökyüzü/hava/mevsim, bitki örtüsü, su, şehir, çarpışma
+- `src/textures.js`: prosedürel PBR kaplama üretici
+- `src/characters.js`: iskeletli insan ve hayvan modelleri
 - `src/vehicles.js`, `src/weapons.js`, `src/player.js`, `src/animals.js`, `src/npcs.js`, `src/economy.js`, `src/race.js`, `src/ui.js`, `src/audio.js`
 - `server/server.js`: statik dosya + WebSocket sunucusu
 - `vendor/three/`: three.js r187 (paketleyici gerekmez)
