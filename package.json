@@ -1,0 +1,15 @@
+{
+  "name": "acik-dunya-fps",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Açık dünya FPS: avcılık, araçlar, şehir hayatı, ekonomi ve çok oyunculu mod (three.js)",
+  "type": "module",
+  "scripts": {
+    "start": "node server/server.js",
+    "vendor": "node scripts/vendor.js"
+  },
+  "dependencies": {
+    "three": "0.187.0",
+    "ws": "8.23.4"
+  }
+}

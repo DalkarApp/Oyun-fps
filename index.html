@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Açık Dünya FPS</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="loading"><h1>AÇIK DÜNYA</h1><div class="spinner"></div><p id="loadStage">Yükleniyor…</p></div>
+
+<div id="menu" style="display:none">
+  <div class="menuBox">
+    <h1>AÇIK DÜNYA</h1>
+    <p class="sub">Avlan · Sür · Kazan · Yaşa</p>
+    <label>Oyuncu adın <input id="nameInput" maxlength="20"></label>
+    <label class="chk"><input type="checkbox" id="mpCheck" checked> Çok oyunculu sunucuya bağlan (varsa)</label>
+    <button id="btnContinue">Devam et</button>
+    <button id="btnNew">Yeni oyun</button>
+    <div class="help">
+      <b>W A S D</b> yürü/sür · <b>Shift</b> koş · <b>Space</b> zıpla / el freni · <b>C</b> çömel · <b>Fare</b> bak, <b>sol tık</b> ateş, <b>sağ tık</b> nişan/dürbün<br>
+      <b>1-5</b> silah seç · <b>R</b> doldur · <b>E</b> etkileşim / konuş / yüz · <b>F</b> araca bin/in · <b>H</b> korna · <b>V</b> araç kamerası<br>
+      <b>Q</b> hızlı ilaç · <b>I</b> envanter · <b>M</b> harita · <b>P</b> telefon · <b>O</b> ayarlar · <b>T</b> sohbet · <b>F5</b> kaydet · <b>Esc</b> duraklat
+    </div>
+  </div>
+</div>
+
+<div id="hud" style="display:none">
+  <div id="crosshair">+</div>
+  <div id="scope"><div class="scopeRing"></div></div>
+  <div id="hurt"></div>
+  <div id="fade"></div>
+  <div id="bubbles"></div>
+  <div id="topbar"><span id="clock"></span><span id="fps"></span></div>
+  <div id="mpInfo"></div>
+  <div id="moneyBox"><span id="money"></span><span id="stars"></span></div>
+  <div id="bars">
+    <div class="bar"><i>❤</i><div><span id="hpBar"></span></div></div>
+    <div class="bar"><i>🍞</i><div><span id="foodBar" style="background:#ffa726"></span></div></div>
+    <div class="bar"><i>💧</i><div><span id="waterBar" style="background:#29b6f6"></span></div></div>
+    <div class="bar"><i>⚡</i><div><span id="stBar" style="background:#fdd835"></span></div></div>
+    <div id="status"></div>
+  </div>
+  <canvas id="minimap" width="200" height="200"></canvas>
+  <div id="weapon"></div>
+  <div id="vehHud"><div id="speed">0</div><small>km/sa</small><div id="vehName"></div><div class="vbar"><span id="vehHp"></span></div></div>
+  <div id="prompt"></div>
+  <div id="toasts"></div>
+  <div id="quests"></div>
+  <div id="raceHud"></div>
+  <div id="arrest">TUTUKLANIYORSUN! Kaç ya da teslim ol<div class="vbar"><span id="arrestBar" style="background:#2196f3"></span></div></div>
+  <div id="chatLog"></div>
+  <input id="chatInput" maxlength="200" placeholder="Mesaj yaz, Enter ile gönder">
+  <div id="bigmapWrap"><canvas id="bigmap" width="760" height="760"></canvas><p>Haritaya tıklayıp hedef işaretle · M veya Esc ile kapat</p></div>
+  <div id="modal"></div>
+  <div id="paused"><div>DURAKLATILDI<br><small>Devam etmek için tıkla</small></div></div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
