@@ -290,7 +290,7 @@ vec4 gDet; float gRough;`)
         case SURF.MUD: c.setRGB(0.27 + v, 0.19 + v, 0.11); break;
         case SURF.ROCK: c.setRGB(0.42 + v, 0.40 + v, 0.38 + v); break;
         case SURF.SAND: c.setRGB(0.80 + v, 0.72 + v, 0.52); break;
-        case SURF.ASPHALT: c.setRGB(0.12, 0.12, 0.13); break;
+        case SURF.ASPHALT: c.setRGB(0.24, 0.24, 0.25); break;
         case SURF.DIRT: c.setRGB(0.45 + v, 0.35 + v, 0.22); break;
         case SURF.SNOW: c.setRGB(0.93, 0.95, 0.98); break;
         case SURF.CONCRETE: c.setRGB(0.55, 0.55, 0.53); break;
@@ -303,6 +303,7 @@ vec4 gDet; float gRough;`)
       } else if (snow > 0 && s === SURF.CONCRETE) c.lerp(new THREE.Color(0.85, 0.86, 0.88), snow * 0.5);
       // dağ yükseklerinde her mevsim kar
       if (y > 140) c.lerp(new THREE.Color(0.95, 0.96, 0.99), smoothstep(140, 175, y));
+      c.convertSRGBToLinear();
       this.colors[k * 3] = c.r; this.colors[k * 3 + 1] = c.g; this.colors[k * 3 + 2] = c.b;
     }
     this.geo.attributes.color.needsUpdate = true;

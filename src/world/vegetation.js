@@ -89,7 +89,7 @@ uniform vec3 uGrass, uGrassTip; uniform float uSnow; varying vec3 vGCol;`)
   vec2 away = wp - cam; float pd = length(away);
   if (pd < 1.2 && pd > 0.01) { p.xz += normalize(away) * (1.2-pd) * 0.6 * hgt; p.y *= 0.5 + pd*0.4; }
   vec3 transformed = vec3(wp.x + p.x, d.r + p.y - 0.05, wp.y + p.z);
-  vGCol = mix(uGrass*(0.7+rnd*0.3), uGrassTip, hgt);
+  vGCol = mix(uGrass*(0.7+rnd*0.3), uGrassTip, hgt) * mix(0.45, 1.0, smoothstep(0.0, 0.6, hgt));
   vGCol = mix(vGCol, vec3(0.9,0.92,0.95), uSnow*hgt*0.8);`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0,1.0,0.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGCol;')

@@ -137,10 +137,10 @@ export class Environment {
   applySeason(immediate = false) {
     const s = this.season;
     const c = SEASON_COLORS[s];
-    SHARED.uLeaf.value.setRGB(...c.leaf);
-    SHARED.uLeaf2.value.setRGB(...c.leaf2);
-    SHARED.uGrass.value.setRGB(...c.grass);
-    SHARED.uGrassTip.value.setRGB(...c.tip);
+    SHARED.uLeaf.value.setRGB(...c.leaf, THREE.SRGBColorSpace);
+    SHARED.uLeaf2.value.setRGB(...c.leaf2, THREE.SRGBColorSpace);
+    SHARED.uGrass.value.setRGB(...c.grass, THREE.SRGBColorSpace);
+    SHARED.uGrassTip.value.setRGB(...c.tip, THREE.SRGBColorSpace);
     SHARED.uLeafDensity.value = c.density;
     this.terrain.season = s;
     const snow = s === 'kis' ? 0.85 : 0;
@@ -224,7 +224,7 @@ export class Environment {
     this.sun.intensity = day * lerp(2.8, 0.7, overcast) + this.flash * 6;
     this.hemi.intensity = lerp(0.12, 0.85, day) * lerp(1, 0.8, overcast) + this.flash * 2;
     this.hemi.color.setRGB(lerp(0.25, 0.75, day), lerp(0.3, 0.85, day), lerp(0.5, 1.0, day));
-    const fogDay = new THREE.Color().setRGB(lerp(0.75, 0.62, overcast), lerp(0.83, 0.65, overcast), lerp(0.92, 0.68, overcast));
+    const fogDay = new THREE.Color().setRGB(lerp(0.72, 0.62, overcast), lerp(0.80, 0.65, overcast), lerp(0.90, 0.68, overcast), THREE.SRGBColorSpace);
     const fogNight = new THREE.Color(0.04, 0.05, 0.09);
     this.scene.fog.color.copy(fogNight).lerp(fogDay, day);
     if (this.weather === 'sis') this.scene.fog.color.lerp(new THREE.Color(0.75, 0.77, 0.8), day * 0.8);
